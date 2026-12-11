@@ -9,7 +9,7 @@ export interface Stop {
   label: string;
 }
 
-export function attribute(element: Element, name: string): string | undefined {
+function attribute(element: Element, name: string): string | undefined {
   return element.attrs.find(attr => attr.name === name)?.value;
 }
 
@@ -42,22 +42,72 @@ function isNaturallyFocusable(element: Element): boolean {
   }
 }
 
+function tabIndex(element: Element): number | undefined {
+  if (attribute(element, 'disabled') !== undefined) return;
+  if (element.tagName === 'input' && attribute(element, 'type')?.toLowerCase() === 'hidden') return;
+
+  const explicit = attribute(element, 'tabindex')?.match(/^[\t\n\f\r ]*([+-]?\d+)/);
+  if (explicit) {
+    const index = Number(explicit[1]);
+    if (index >= -2147483648 && index <= 2147483647) return index;
+  }
+  return isNaturallyFocusable(element) ? 0 : undefined;
+}
+
+function normalize(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
 export function predict(html: string, reverse = false): Stop[] {
-  const stops: Stop[] = [];
-  function visitChildren(parent: { childNodes: Node[] }, parentPath = ''): void {
+  const candidates: { element: Element; path: string; index: number }[] = [];
+  const labels = new Map<string, string>();
+
+  function visitChildren(parent: { childNodes: Node[] }, parentPath = '', hidden = false): void {
     const siblingCounts = new Map<string, number>();
     for (const child of parent.childNodes) {
       if (!isElement(child)) continue;
-      const index = (siblingCounts.get(child.tagName) ?? 0) + 1;
-      siblingCounts.set(child.tagName, index);
-      const path = parentPath + segment(child, index);
-      if (isNaturallyFocusable(child)) {
-        const label = (attribute(child, 'aria-label') ?? textContent(child)).replace(/\s+/g, ' ').trim();
-        stops.push({ path, tag: child.tagName, label });
+      const type = child.namespaceURI + ':' + child.tagName;
+      const occurrence = (siblingCounts.get(type) ?? 0) + 1;
+      siblingCounts.set(type, occurrence);
+      const path = parentPath + segment(child, occurrence);
+      const isHidden = hidden || attribute(child, 'hidden') !== undefined;
+      const index = isHidden ? undefined : tabIndex(child);
+      if (index !== undefined && index >= 0) candidates.push({ element: child, path, index });
+
+      if (child.tagName === 'label') {
+        const target = attribute(child, 'for');
+        if (target !== undefined) {
+          const text = normalize(textContent(child));
+          const preceding = labels.get(target);
+          labels.set(target, preceding ? preceding + ' ' + text : text);
+        }
       }
-      visitChildren(child, path + '>');
+      visitChildren(child, path + '>', isHidden);
     }
   }
+
   visitChildren(parse(html));
-  return reverse ? stops.reverse() : stops;
+  function priority(index: number): number {
+    return index === 0 ? Infinity : index;
+  }
+  candidates.sort((a, b) => {
+    if (a.index === b.index) return 0;
+    return priority(a.index) - priority(b.index);
+  });
+  if (reverse) candidates.reverse();
+
+  return candidates.map(({ element, path }) => {
+    const id = attribute(element, 'id');
+    let label = normalize(attribute(element, 'aria-label') ?? '');
+    if (!label && id !== undefined) label = labels.get(id) ?? '';
+    if (!label) {
+      for (let parent = element.parentNode; parent && isElement(parent); parent = parent.parentNode) {
+        if (parent.tagName === 'label' && attribute(parent, 'for') === undefined) {
+          label = normalize(textContent(parent));
+          break;
+        }
+      }
+    }
+    return { path, tag: element.tagName, label: label || normalize(textContent(element)) };
+  });
 }
