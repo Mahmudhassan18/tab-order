@@ -1,0 +1,23 @@
+{
+  "name": "taborder",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "taborder": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "predict": "node dist/cli.js predict"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "parse5": "^8.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}
