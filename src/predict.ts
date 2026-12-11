@@ -17,9 +17,10 @@ function isElement(node: Node): node is Element {
   return 'tagName' in node;
 }
 
-function textContent(node: Node): string {
+function textContent(node: Node, excluded?: Element): string {
+  if (node === excluded) return '';
   if ('value' in node && node.nodeName === '#text') return node.value;
-  if ('childNodes' in node) return node.childNodes.map(textContent).join('');
+  if ('childNodes' in node) return node.childNodes.map(child => textContent(child, excluded)).join('');
   return '';
 }
 
@@ -103,9 +104,15 @@ export function predict(html: string, reverse = false): Stop[] {
     if (!label) {
       for (let parent = element.parentNode; parent && isElement(parent); parent = parent.parentNode) {
         if (parent.tagName === 'label' && attribute(parent, 'for') === undefined) {
-          label = normalize(textContent(parent));
+          label = normalize(textContent(parent, element));
           break;
         }
+      }
+    }
+    if (!label && element.tagName === 'input') {
+      const type = attribute(element, 'type')?.toLowerCase();
+      if (type === 'button' || type === 'submit' || type === 'reset') {
+        label = normalize(attribute(element, 'value') ?? '');
       }
     }
     return { path, tag: element.tagName, label: label || normalize(textContent(element)) };

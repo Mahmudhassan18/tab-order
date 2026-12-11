@@ -10,7 +10,8 @@
     "build": "tsc",
     "predict": "node dist/cli.js predict",
     "judge": "npm run build --silent && node judge/run.mjs",
-    "judge:all": "npm run judge -- --all"
+    "judge:all": "npm run judge -- --all",
+    "test": "vitest run"
   },
   "engines": {
     "node": ">=22"
@@ -21,6 +22,10 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "playwright": "^1.66.0",
-    "typescript": "^7.0.2"
-  }
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "files": [
+    "dist"
+  ]
 }
